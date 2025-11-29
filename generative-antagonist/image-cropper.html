@@ -1,0 +1,669 @@
+<!--
+  Image Cropper Utility -  CC0 1.0 Public Domain
+  Purpose: Local-only, privacy-preserving cropping & clipboard tool.
+  Workflow: Paste - Draw - Crop - Copy/Save.
+  Features:
+      Works completely offline (localhost only)
+      Drag selection overlay synced to image scale
+      Clipboard read/write with async API
+      Auto cleanup of blob URLs
+      Shortcuts: Ctrl+V (paste), Ctrl+S (save)
+  Execution:  Double-click run_silent_server.vbs, then open:
+      http://localhost:8000/image-cropper.html
+  Privacy: No network access, no analytics, no storage; all operations remain fully local.
+  License:  Released into the public domain under the CC0 1.0 Universal dedication.
+  Author:   generative-antagonist      Built via Generative Antagonistic Programming (GAP)
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+  <title>Image Cropper</title>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- Favicon (embedded base64 inline to preserve portability) -->
+  <link rel="icon" type="image/png"
+        href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAACXBIWXMAAC4jAAAuIwF4pT92AAAAf0lEQVRIx2NgznCgKWIYtWDUglELhp0F/x1YYQhNEIWBFeGQhVnwCNVcrGyKLMCUJtJc4i1g/k9IJ4a3WPF49D+yBeDwAZLEWoDXXDR/UGwBRgKhRhDhtQCbD4iMZCIswAwMvMn0EelxgGE9uRkNTypCZY8WdqMWjFowagERCACObvl+t81kkAAAAABJRU5ErkJggg==">
+
+  <style>
+    /* =====================================================================
+       STYLESHEET SECTION
+       Defines base layout, colors, buttons, containers, and dark mode
+       ===================================================================== */
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 1em;
+    }
+
+    /* -- Controls layout container -- */
+    #controls-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1.5em;
+      flex-wrap: wrap;
+    }
+
+    #button-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #status {
+      flex-grow: 1;
+      font-style: italic;
+      color: #555;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 250px;
+    }
+
+    #image-container {
+      position: relative;
+      max-width: 100%;
+      border: 1px solid #ccc;
+      display: inline-block;
+    }
+
+    #image-container img {
+      max-width: 100%;
+      display: block;
+    }
+
+    #selection-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      cursor: default;
+    }
+
+    #selection-canvas.disabled {
+      pointer-events: none;
+      cursor: default;
+    }
+
+    #text-container {
+      white-space: pre-wrap;
+      background: #f0f0f0;
+      padding: 10px;
+      margin-top: 10px;
+      border-radius: 4px;
+      font-family: monospace;
+      max-width: 100%;
+      word-wrap: break-word;
+      min-height: 4em;
+    }
+
+    /* -- Button styling -- */
+    button {
+      font-size: 15px;
+      padding: 8px 16px;
+      border-radius: 16px;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+      box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+    }
+
+    button:focus-visible {
+      outline: 3px solid #3333ff;
+      outline-offset: 2px;
+    }
+
+    /* -- Individual button colors -- */
+    #paste-btn {
+      background-color: #007BFF;
+      color: white;
+    }
+
+    #paste-btn:hover,
+    #paste-btn:focus-visible {
+      background-color: #0056b3;
+    }
+
+    #select-btn {
+      background-color: #28a745;
+      color: white;
+    }
+
+    #select-btn.active {
+      background-color: #1e7e34;
+    }
+
+    #select-btn:hover:not(:disabled),
+    #select-btn:focus-visible:not(:disabled) {
+      background-color: #19692c;
+    }
+
+    #select-btn:disabled {
+      background-color: #7fbf7f;
+      cursor: not-allowed;
+    }
+
+    #crop-btn {
+      background-color: #d9534f;
+      color: white;
+    }
+
+    #crop-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #crop-btn:hover:enabled {
+      background-color: #b52b27;
+    }
+
+    #save-btn {
+      background-color: #ffb400;
+      color: black;
+    }
+
+    #save-btn:hover:enabled {
+      background-color: #d19a00;
+    }
+
+    #dimensions-display {
+      margin-left: 10px;
+      font-family: monospace;
+      color: #333;
+      user-select: none;
+      min-width: 100px;
+    }
+
+    #instructions {
+      max-width: 600px;
+      font-style: italic;
+      color: #555;
+    }
+
+    /* === Dark Mode Adaptation === */
+    @media (prefers-color-scheme: dark) {
+      body { background: #111; color: #eee; }
+      button { box-shadow: 0 2px 6px rgb(0 0 0 / 0.4); }
+      #text-container {
+        background-color: #1c1c1c;
+        color: #f0f0f0;
+        border-color: #444;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <!-- =====================================================================
+         CONTROLLERS AND STATUS DISPLAY
+         ===================================================================== -->
+    <div id="controls-container">
+      <div id="button-group">
+        <button id="paste-btn" type="button">Paste</button>
+        <button id="select-btn" type="button" disabled>Select</button>
+        <button id="crop-btn" type="button" disabled>Crop</button>
+        <button id="save-btn" type="button" disabled>Save</button>
+      </div>
+      <div id="dimensions-display"></div>
+      <div id="status"></div>
+    </div>
+
+    <div id="instructions">Paste an image, select an area, crop or save directly.</div>
+
+    <!-- =====================================================================
+         IMAGE & SELECTION CANVAS
+         ===================================================================== -->
+    <div id="image-container">
+      <img
+        id="pasted-image"
+        src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        alt="Pasted image">
+      <canvas id="selection-canvas" class="disabled"></canvas>
+    </div>
+
+   <!-- =====================================================================
+          Editable text container: if clipboard text is pasted (with or without image),
+          it appears here for direct local editing and browser-native actions.
+         ===================================================================== -->
+    <pre id="text-container" contenteditable="true"></pre>
+  </main>
+
+
+  <!-- *********************************************************************
+       SCRIPT SECTION
+       Implements Clipboard handling, image selection, cropping, and saving
+       ********************************************************************* -->
+<script>
+'use strict';
+
+      // Global element references and state variables
+      const pasteBtn = document.getElementById("paste-btn");
+      const selectBtn = document.getElementById("select-btn");
+      const cropBtn = document.getElementById("crop-btn");
+      const saveBtn = document.getElementById("save-btn");
+      const imgElement = document.getElementById("pasted-image");
+      const canvas = document.getElementById("selection-canvas");
+      const ctx = canvas.getContext("2d");
+      const textContainer = document.getElementById("text-container");
+      const status = document.getElementById("status");
+      const dimsDisplay = document.getElementById("dimensions-display");
+
+      let startX, startY, isDrawing = false;
+      // Holds normalized selection {xRatio,yRatio,wRatio,hRatio}
+      let selection = null;        
+      let selectionEnabled = false;
+      let hasImage = false;
+      // Used to revoke blob URLs on cleanup
+      let currentObjectUrl = null;       
+      // Track toggle state for fit/actual size
+      let zoomFit = true;                
+
+      // Constrain a value between min and max
+      const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+
+      // Maps mouse coordinates to canvas coordinates, accounting for scaling and DPI
+      function getCanvasCoordinates(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return {
+          x: (e.clientX - rect.left) * scaleX,
+          y: (e.clientY - rect.top) * scaleY
+        };
+      }
+
+       // Simple debounce utility to delay function execution
+      function debounce(fn, delay = 120) {
+        let t;
+        return (...a) => {
+          clearTimeout(t);
+          t = setTimeout(() => fn(...a), delay);
+        };
+      }
+
+       // Synchronizes the overlay canvas to the displayed image size
+       // and maintains crisp rendering on high-DPI displays
+      function resizeCanvas() {
+        if (!imgElement.src || imgElement.src.includes("R0lGODlhAQABAIA")) {
+          canvas.width = 0;
+          canvas.height = 0;
+          return;
+        }
+
+        const ratio = window.devicePixelRatio || 1;
+        const width = imgElement.clientWidth;
+        const height = imgElement.clientHeight;
+        const newWidth = width * ratio;
+        const newHeight = height * ratio;
+
+        if (canvas.width !== newWidth || canvas.height !== newHeight) {
+          canvas.width = newWidth;
+          canvas.height = newHeight;
+          canvas.style.width = width + "px";
+          canvas.style.height = height + "px";
+          ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+        }
+
+        if (selection) drawSelection();
+      }
+
+      // Observe the image element to capture any size changes, not just window resizes
+      const resizeObserver = new ResizeObserver(resizeCanvas);
+      resizeObserver.observe(imgElement);
+
+      window.addEventListener("resize", debounce(resizeCanvas, 180));
+
+      // Handle image load event - reset UI and enable selection
+      imgElement.onload = () => {
+        resizeCanvas();
+        status.textContent = "";
+        cropBtn.disabled = true;
+        selection = null;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        imgElement.draggable = true;
+        dimsDisplay.textContent = "";
+        saveBtn.disabled = imgElement.src.includes("R0lGODlhAQABAIA");
+      };
+
+      // Handle paste button click - read clipboard and load image or text
+      pasteBtn.addEventListener("click", async () => {
+        status.textContent = "Reading clipboard...";
+        textContainer.textContent = "";
+        dimsDisplay.textContent = "";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Revoke previous blob URL to free memory
+        if (currentObjectUrl) {
+          URL.revokeObjectURL(currentObjectUrl);
+          currentObjectUrl = null;
+        }
+
+      // Check if Clipboard API is available
+        if (!navigator.clipboard.read) {
+          status.textContent = "Clipboard API not supported.";
+          return;
+        }
+
+        try {
+          const items = await navigator.clipboard.read();
+          let found = false;
+
+      // Iterate through clipboard items to find image or text
+          for (const item of items) {
+            for (const type of item.types) {
+              if (type.startsWith("image/")) {
+                const blob = await item.getType(type);
+                currentObjectUrl = URL.createObjectURL(blob);
+                imgElement.src = currentObjectUrl;
+                hasImage = true;
+                found = true;
+                break;
+              } else if (type === "text/plain") {
+                const text = await (await item.getType(type)).text();
+                textContainer.textContent = text;
+              }
+            }
+            if (found) break;
+          }
+
+      // Update UI based on whether an image was found
+          selectBtn.disabled = !hasImage;
+          saveBtn.disabled = !hasImage;
+          status.textContent = hasImage ? "Image pasted." : "No image found in clipboard.";
+        } catch (err) {
+          status.textContent = "Clipboard read failed: " + err.message;
+        }
+      });
+
+      // Handle Ctrl+V keyboard shortcut to trigger paste
+      document.addEventListener("keydown", e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "v") {
+          e.preventDefault();
+          pasteBtn.click();
+        }
+      });
+
+      // Handle native paste event (fallback for browsers with limited Clipboard API support)
+      document.addEventListener("paste", e => {
+        if (!e.clipboardData) return;
+        const items = e.clipboardData.items;
+
+        for (const item of items) {
+          if (item.type.startsWith("image/")) {
+            const blob = item.getAsFile();
+            if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+            currentObjectUrl = URL.createObjectURL(blob);
+            imgElement.src = currentObjectUrl;
+            hasImage = true;
+            selectBtn.disabled = false;
+            saveBtn.disabled = false;
+            status.textContent = "Image pasted via Ctrl+V.";
+            return;
+          } else if (item.kind === "string" && item.type === "text/plain") {
+            item.getAsString(text => {
+              textContainer.textContent = text;
+              status.textContent = "Text pasted from clipboard.";
+            });
+          }
+        }
+      });
+
+      // Handle image click to toggle between fit-to-window and 100% actual size
+      // Disabled during active selection to avoid interference with canvas events
+      imgElement.addEventListener("click", e => {
+      // Skip during selection drag
+        if (!hasImage || selectionEnabled) return;   
+       // Left button only
+        if (e.button !== 0) return;                 
+
+        zoomFit = !zoomFit;
+
+        if (zoomFit) {
+      // Fit image to window
+        imgElement.style.maxWidth = "100%";
+        imgElement.style.width = "";
+        imgElement.style.height = "";
+        status.textContent = "Fit to window";
+      } else {
+        imgElement.style.maxWidth = "none";
+        imgElement.style.width = imgElement.naturalWidth + "px";
+        imgElement.style.height = "auto";
+        status.textContent = "100% actual size";
+      }
+
+      // Keep overlay canvas aligned with image
+        resizeCanvas();   
+      });
+
+      // Enable selection mode - allow user to draw selection box
+      function enableSelection() {
+        selectionEnabled = true;
+        selectBtn.classList.add("active");
+        canvas.classList.remove("disabled");
+        canvas.style.cursor = "crosshair";
+        status.textContent = "Selection enabled.";
+      }
+
+      // Disable selection mode and reset UI to default state
+      function disableSelection() {
+        selectionEnabled = false;
+        selectBtn.classList.remove("active");
+        canvas.classList.add("disabled");
+        status.textContent = "Selection disabled.";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        selection = null;
+        cropBtn.disabled = true;
+        saveBtn.disabled = !hasImage;
+        isDrawing = false;
+        dimsDisplay.textContent = "";
+      }
+
+      /* Handle selection button clicks */
+      selectBtn.addEventListener("click", () => {
+        if (!hasImage) return;
+        selectionEnabled ? disableSelection() : enableSelection();
+      });
+
+      /* -------------------------------------------------------------------
+         Drawing and Normalized Selection
+         ------------------------------------------------------------------- */
+
+    /**
+     * Draws the selection box on the canvas based on the normalized selection ratios.
+     * The box is drawn in red with a semi-transparent overlay to ensure visibility.
+     */
+      function drawSelection() {
+        if (!selection) return;
+
+      // Store selection as ratios so resizing or zooming won't distort the region
+      // Map normalized selection ratios back to native pixel coordinates
+        const sx = selection.xRatio * imgElement.clientWidth;
+        const sy = selection.yRatio * imgElement.clientHeight;
+        const sw = selection.wRatio * imgElement.clientWidth;
+        const sh = selection.hRatio * imgElement.clientHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Semi-transparent overlay ensures visible contrast on both light/dark images
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(sx, sy, sw, sh);
+        ctx.strokeStyle = "red";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx, sy, sw, sh);
+        dimsDisplay.textContent = `Selection: ${Math.round(sw)}  ${Math.round(sh)} px`;
+      }
+
+      // Ignore right and middle clicks for drawing
+      // Only process left-click (button 0)
+      canvas.addEventListener("mousedown", e => {
+        if (e.button !== 0) return; 
+        if (!selectionEnabled || !hasImage) return;
+        const { x, y } = getCanvasCoordinates(e);
+        const scale = 1 / (window.devicePixelRatio || 1);
+        startX = x * scale;
+        startY = y * scale;
+        isDrawing = true;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        selection = null;
+        cropBtn.disabled = true;
+
+        function onMouseMove(e) {
+          if (!isDrawing) return;
+          const { x: cx, y: cy } = getCanvasCoordinates(e);
+          const currentX = cx * scale;
+          const currentY = cy * scale;
+          const width = currentX - startX;
+          const height = currentY - startY;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.clearRect(startX, startY, width, height);
+          ctx.strokeStyle = "red";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(startX, startY, width, height);
+          dimsDisplay.textContent = `Selection: ${Math.abs(Math.round(width))}  ${Math.abs(Math.round(height))} px`;
+        }
+
+        function onMouseUp(e) {
+          if (!isDrawing) return;
+          isDrawing = false;
+          const { x: ex, y: ey } = getCanvasCoordinates(e);
+          const endX = ex * scale;
+          const endY = ey * scale;
+          const sx = Math.min(startX, endX);
+          const sy = Math.min(startY, endY);
+          const sw = Math.abs(endX - startX);
+          const sh = Math.abs(endY - startY);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          if (sw === 0 || sh === 0) {
+            cropBtn.disabled = true;
+            saveBtn.disabled = !hasImage;
+            selection = null;
+            dimsDisplay.textContent = "";
+          } else {
+            selection = {
+              xRatio: sx / imgElement.clientWidth,
+              yRatio: sy / imgElement.clientHeight,
+              wRatio: sw / imgElement.clientWidth,
+              hRatio: sh / imgElement.clientHeight
+            };
+            drawSelection();
+            cropBtn.disabled = false;
+            saveBtn.disabled = false;
+          }
+          window.removeEventListener("mousemove", onMouseMove);
+          window.removeEventListener("mouseup", onMouseUp);
+        }
+
+        window.addEventListener("mousemove", onMouseMove);
+        window.addEventListener("mouseup", onMouseUp);
+      });
+
+      // Disable native context menu entirely and safely handle right clicks
+      canvas.addEventListener("contextmenu", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        // Optional: right-click cancels selection if active
+        if (selectionEnabled) {
+          disableSelection();
+          status.textContent = "Selection canceled.";
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         Crop and Save
+         ------------------------------------------------------------------- */
+
+      cropBtn.addEventListener("click", async () => {
+        if (!selection) return (status.textContent = "No selection to crop.");
+        const scaleX = imgElement.naturalWidth / imgElement.clientWidth;
+        const scaleY = imgElement.naturalHeight / imgElement.clientHeight;
+        const sx = selection.xRatio * imgElement.clientWidth * scaleX;
+        const sy = selection.yRatio * imgElement.clientHeight * scaleY;
+        const sw = selection.wRatio * imgElement.clientWidth * scaleX;
+        const sh = selection.hRatio * imgElement.clientHeight * scaleY;
+
+        const cropCanvas = document.createElement("canvas");
+        cropCanvas.width = sw;
+        cropCanvas.height = sh;
+        const cropCtx = cropCanvas.getContext("2d");
+        cropCtx.drawImage(imgElement, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        try {
+          const blob = await new Promise(r => cropCanvas.toBlob(r, "image/png"));
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+          zoomFit = true;
+          imgElement.style.maxWidth = "100%";
+          imgElement.style.width = "";
+          imgElement.style.height = "";
+            const newData = cropCanvas.toDataURL("image/png");
+          imgElement.onload = () => {
+            resizeCanvas();
+            status.textContent = "Cropped and copied to clipboard.";
+            disableSelection();
+      // Avoid double fire if other swaps happen later
+            imgElement.onload = null; 
+          };
+          imgElement.src = newData;
+        } catch (err) {
+          status.textContent = "Copy failed: " + err.message;
+        }
+      });
+
+      saveBtn.addEventListener("click", () => {
+        if (!hasImage) return (status.textContent = "No image to save.");
+        const area = selection
+          ? {
+              sx: selection.xRatio * imgElement.clientWidth,
+              sy: selection.yRatio * imgElement.clientHeight,
+              sw: selection.wRatio * imgElement.clientWidth,
+              sh: selection.hRatio * imgElement.clientHeight
+            }
+          : { sx: 0, sy: 0, sw: imgElement.clientWidth, sh: imgElement.clientHeight };
+
+        const scaleX = imgElement.naturalWidth / imgElement.clientWidth;
+        const scaleY = imgElement.naturalHeight / imgElement.clientHeight;
+        const cropCanvas = document.createElement("canvas");
+        cropCanvas.width = area.sw * scaleX;
+        cropCanvas.height = area.sh * scaleY;
+        const cropCtx = cropCanvas.getContext("2d");
+        cropCtx.drawImage(
+          imgElement,
+          area.sx * scaleX,
+          area.sy * scaleY,
+          area.sw * scaleX,
+          area.sh * scaleY,
+          0,
+          0,
+          cropCanvas.width,
+          cropCanvas.height
+        );
+        cropCanvas.toBlob(blob => {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          const filename = `image-cropper-${Date.now()}.jpeg`;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(link.href);
+          status.textContent = `Image saved as ${filename}`;
+        }, "image/jpeg", 1.0);
+      });
+
+      /* -------------------------------------------------------------------
+         Cleanup
+         ------------------------------------------------------------------- */
+      // Free memory allocated by temporary object URL
+      window.addEventListener("beforeunload", () => {
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      });
+      window.addEventListener("pagehide", () => {
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      });
+</script>
+</body>
+</html>

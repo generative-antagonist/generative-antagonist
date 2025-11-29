@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Help - Image Cropper & Text Cleaner</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #fafafa;
+    color: #222;
+    line-height: 1.6;
+    max-width: 750px;
+    margin: 2em auto;
+    padding: 0 1em;
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+
+  h1, h2, h3 { font-weight: 600; }
+  h1 { text-align: center; margin-bottom: 1.5em; }
+
+  hr { margin: 2em 0; border: none; border-top: 1px solid #ddd; }
+
+  code {
+    background: #eee;
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-family: Consolas, monospace;
+  }
+
+  /* dark mode */
+  @media (prefers-color-scheme: dark) {
+    body {
+      background: #121212;
+      color: #e0e0e0;
+    }
+
+    hr {
+      border-top: 1px solid #444;
+    }
+
+    code {
+      background: #1f1f1f;
+      color: #e4e4e4;
+    }
+
+    a {
+      color: #91c9ff;
+    }
+
+    strong {
+      color: #fff;
+    }
+  }
+  </style>
+  </head>
+  <body>
+
+  <h1>Help - Image Cropper & Text Cleaner</h1>
+
+  <p><strong>Need to crop a screenshot or clean messy copied text? These local tools do it instantly without sending your data anywhere.</strong></p>
+
+  <p>Both tools run entirely on your computer through a lightweight Python local server. Everything happens in your browser, nothing is stored, and you remain in full control. Clipboard and file access use secure built-in browser features.</p>
+
+  <hr>
+
+  <h2>Image Cropper</h2>
+
+  <p>The Image Cropper lets you paste images directly from the clipboard using <code>Ctrl+V</code> or clicking "Paste". You can select any part of the image, crop it, copy the cropped result to the clipboard, or download it as a <code>.jpeg</code>. The layout adapts automatically to dark or light mode. It preserves crisp rendering on high-density displays.</p>
+
+  <p>To use it, paste an image, click "Select," drag to choose an area, then click "Crop." You can then copy or save the result. The information panel shows image size, status, and clipboard messages.</p>
+
+  <p>All rendering and scaling is done using HTML5 Canvas. Clipboard data is handled securely, and temporary object URLs are revoked as soon as the page is closed.</p>
+
+  <hr>
+
+  <h2>Text Cleaner</h2>
+
+  <p>The Text Cleaner allows you to paste text directly from the clipboard for automatic cleanup and normalization. It can remove emojis, strip extended Unicode characters if you prefer ASCII-only text, and copy the cleaned result back to your clipboard. Dark and light mode are supported automatically.</p>
+
+  <p>Click "Paste" or press <code>Ctrl+V</code> to import text. Cleaning runs immediately. Then press "Copy" to send the cleaned text back to the clipboard. The status area will show clipboard permission messages or warnings if access fails.</p>
+
+  <p>The cleanup process normalizes line breaks, removes invisible or control characters, converts curly quotes and long dashes into standard ASCII versions, trims extra spaces and blank lines, and optionally filters emojis or non-ASCII characters.</p>
+
+  <hr>
+
+  <h2>Privacy & Security</h2>
+
+  <p>Everything happens locally. No data leaves your computer. These tools run solely in your browser using the secure Clipboard API. They never connect to the internet or rely on any external resource. The server runs only on <code>127.0.0.1</code> (localhost), creates no background tasks, leaves no registry entries, stores nothing permanently, and has no tracking or analytics of any kind.</p>
+
+  <hr>
+
+  <h2>Running the Applications Locally</h2>
+
+  <p>Both tools are served locally so browser clipboard and file features can work without security warnings. To start the local server, double-click <code>run_silent_server.vbs</code>. Python 3.8 or later must be installed and available in your system PATH. The server will then start automatically at <code>http://127.0.0.1:8000</code>. Leave it running while using the tools.</p>
+
+  <p>The server stops automatically when you close or terminate the Python process, log out, or reboot. It installs nothing, leaves no residual files, and makes no system changes.</p>
+
+  <p>Once running, open your web browser and go to <code>http://127.0.0.1:8000</code>. You'll see a small directory listing with <code>image-cropper.html</code>, <code>LICENSE.txt</code>, <code>read-me-1.html</code>, <code>readme.md</code>, <code>run_silent_server.vbs</code>, and <code>text-cleaner.html</code>. Click to open either tool, image-cropper.html or text-cleaner.html. You can bookmark these pages for quick access later.</p>
+
+  <p>If you're using macOS or Linux, you can adapt this process to your platform however you wish - or use an LLM to ask how to run a simple local Python server. If that's inconvenient, this package is simply not designed for your environment.</p>
+
+  <hr>
+
+  <h2>Troubleshooting</h2>
+
+  <p>If you see "Python not found," install Python 3.8 or newer from python.org and ensure it's accessible from your command line. If port 8000 is already in use, open the <code>.vbs</code> file in a text editor and change 8000 to another port, such as 8080. If the browser shows no response, check that your firewall or antivirus isn't blocking local access to Python. To stop the server, close the Python process manually; these tools will not affect any other Python instances on your machine.</p>
+
+  <hr>
+
+  <h2>How These Tools Were Made - The GAP Method</h2>
+
+  <p>Generative Antagonistic Programming, or the GAP method, is a human-in-the-loop AI development framework that uses multiple AI systems in constructive competition to produce, critique, and iteratively refine software until it meets high standards of functionality, security, and transparency.</p>
+
+  <p>The core concept is straightforward. "Generative" means that AI systems create candidate solutions such as lines of code, algorithms, or interface designs. "Antagonistic" means that other AI systems challenge or critique those solutions from independent angles - for example, structural soundness, security, or standards compliance. "Programming" means that humans direct this entire interplay, integrating AI feedback under constant supervision to create real, working systems that serve human intent.</p>
+
+  <p>The process begins with human intent: the creator defines the goal with clear purpose. One AI is then used to generate an initial implementation. Another AI analyzes and challenges that result for design quality, accuracy, and robustness. Human testers examine the outcome, interpret the critiques, and decide how the next iteration should proceed. This deliberate cycle of generation, criticism, and refinement continues until the work is polished, verified, and aligned perfectly with the original goal.</p>
+
+  <p>At its foundation, GAP follows several principles. Transparency ensures that every change remains visible and traceable in human-readable form. Accountability is maintained through independent validation using diverse analytical or benchmarking tools. Minimalism is prized, keeping implementations concise and auditable. Above all, human primacy governs every step: AIs provide synthesis and critique, but the human alone interprets direction, decides outcomes, and defines success.</p>
+
+  <p>The importance of GAP lies in its reordering of creative power. It replaces static dependence on a single monolithic model with a network of dynamic reasoning systems in creative tension under human command. GAP is not automation; it is orchestration. Through this orchestrated tension, it yields software that is transparent, rigorous, and continually improving. In doing so, it renews the classical spirit of craftsmanship - clarity through iteration, truth through verification, and mastery through dialogue - transposed into a new digital workshop where intelligence is distributed, but authority remains human.</p>
+
+  <hr>
+
+<footer style="font-size: 0.85em; color: #777; text-align: center; margin-top: 3em;">
+  <p>
+    Released into the public domain under
+    <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">
+      CC0 1.0 Universal
+    </a>.
+    No rights reserved - use, modify, or sell freely.<br>
+    See <code>LICENSE.txt</code> in this package for the full legal text.
+  </p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,464 @@
+<!--
+  Text Cleaner Utility  -  CC0 1.0 Public Domain
+  Purpose: Local-only, privacy-preserving text normalization and de-artifacting tool.
+  Primary Use: Cleans and human-normalizes AI model output (e.g., from large language models) for
+  archival or integration into production projects, ensuring consistent punctuation, line endings,
+  and character encoding.
+  Features:
+     Converts curly quotes, fancy dashes, and stray symbols to plain ASCII equivalents
+     Normalizes Unicode composition (NFC)
+     Removes zero-width and BOM artifacts
+     Optionally strips emojis and non-ASCII glyphs
+     Standardizes line endings to LF and trims trailing whitespace
+     Runs entirely in the browser using the secure Clipboard API
+  Execution:  Double-click run_silent_server.vbs, then open:
+      http://127.0.0.1:8000/text-cleaner.html
+  Privacy: No network access, no analytics, no storage; all operations remain fully local.
+  License:  Released into the public domain under the CC0 1.0 Universal dedication.
+  Author:   generative-antagonist      Built via Generative Antagonistic Programming (GAP)
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+  <title>Text Cleaner</title>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- Favicon (embedded base64 inline to preserve portability) -->
+  <link rel="icon" type="image/png"
+    href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IB2cksfwAAAARnQU1BAACxjwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAAAAlwSFlzAAAuIwAALiMBeKU/dgAAAcNJREFUWMPtlr9r6lAUxz+2VlqpkSL+4EE7BIrTW0rfZDt0LG+TTo5uTj4yB0Ihs9TJzTFT6b/QoXV60r0IDi2URJFiU1RE8Q2NJbFGqfBwuQcCOck5937OOd8LN0C+PmGNtsGaTQAIAAEgANYOEPS6Enf6Doef/ghD7aBM3WwM8wgMtQPFJDn6pMpvC5YPc61G+Plik672lgBk9ng8D0HTJuUEF/IJND0Gboj/NYLScYhou+8hrVTfuR8E+Z0Pf0lUytaS6r81AolfcWg8zC7Y40Kf37rSzAgK+QSaHPj4ORhyqb9SmcmZxjQeLE5v3B3IbJJggmWtWEY2hiaPMVSLlGph2CG0ouQbM918jghXs9J+ENr9T50oZct5d0b3YxdTHnsF7dFAbUyLAMnkKtuHOYhA1x75RkS3oeujJUeEb/xtw+G+NHfWZlFaANDjyYZoxL+Z3eY76dshyLtcZ3xOgVIf0o3v8OimzMbIxSfc1xerXXkeQXyLkktsprpHwR1Ue+WqCSdn3u8b7oC02qclRzD15MdzBIba4qK2ZAo3HS6bm+ScPE0eY8w5BZXqgMZ2iD+uIgPiUioABIAAEADrBvgH+H+c5cNqZJIAAAAASUVORK5CYII=">
+
+  <style>
+    :root { color-scheme: light dark; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 1em;
+      background: #f7f7f7;
+      color: #222;
+    }
+
+    h1 { margin-bottom: 1em; }
+
+    #controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1.5em;
+      flex-wrap: wrap;
+    }
+
+    #button-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-size: 15px;
+      padding: 8px 16px;
+      border-radius: 16px;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.3s ease, transform 0.1s ease;
+      box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+      color: white;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:focus-visible {
+      outline: 3px solid #3333ff;
+      outline-offset: 2px;
+    }
+
+    #pasteBtn { background-color: #007BFF; }
+    #pasteBtn:hover:enabled, #pasteBtn:focus-visible:enabled {
+      background-color: #0056b3;
+    }
+    #copyBtn { background-color: #d9534f; }
+    #copyBtn:hover:enabled, #copyBtn:focus-visible:enabled {
+      background-color: #b52b27;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 26px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #ccc;
+      transition: 0.3s;
+      border-radius: 26px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px; width: 20px;
+      left: 3px; bottom: 3px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: #28a745; }
+    input:checked + .slider:before { transform: translateX(24px); }
+
+    .switch-label {
+      margin-left: 4px;
+      margin-right: 14px;
+      font-size: 15px;
+      vertical-align: middle;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 40vh;
+      font-family: monospace;
+      font-size: 15px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #aaa;
+      resize: vertical;
+      background: #fff;
+      color: #222;
+      box-sizing: border-box;
+    }
+
+    #status {
+      flex-grow: 1;
+      font-style: italic;
+      color: #555;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 250px;
+      margin-top: 0.5em;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body { background: #111; color: #eee; }
+      textarea { background: #1c1c1c; color: #f0f0f0; border-color: #444; }
+      button { box-shadow: 0 2px 6px rgb(0 0 0 / 0.4); }
+      #pasteBtn { background-color: #3391ff; }
+      #pasteBtn:hover:enabled { background-color: #1e64d1; }
+      #copyBtn { background-color: #e06662; }
+      #copyBtn:hover:enabled { background-color: #b74441; }
+      .slider { background-color: #555; }
+      input:checked + .slider { background-color: #2e8b57; }
+      #status { color: #ccc; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Paste and Clean Text</h1>
+  <div id="controls">
+    <div id="button-group">
+      <button id="pasteBtn" type="button">Paste</button>
+      <button id="copyBtn" type="button">Copy</button>
+    </div>
+    <label class="switch" title="Toggle Extended Characters (preserve accents, symbols, fancy punctuation)">
+      <input type="checkbox" id="extendedChars" checked>
+      <span class="slider"></span>
+    </label>
+    <span class="switch-label">Extended Characters</span>
+    <label class="switch" title="Toggle Emoji Removal">
+      <input type="checkbox" id="stripEmojis" checked>
+      <span class="slider"></span>
+    </label>
+    <span class="switch-label">Strip Emojis</span>
+    <div id="status" aria-live="polite"></div>
+  </div>
+
+  <textarea id="textBox" placeholder="Paste text here or use the Paste button..."></textarea>
+
+<script>
+'use strict';
+
+      (() => {
+        /* -------------------------------------------------------------------
+         * DOM ELEMENT REFERENCES
+         * ------------------------------------------------------------------- */
+
+        /** @type {HTMLButtonElement} */
+        const pasteBtn = document.getElementById("pasteBtn");
+
+        /** @type {HTMLButtonElement} */
+        const copyBtn = document.getElementById("copyBtn");
+
+        /** @type {HTMLTextAreaElement} */
+        const textBox = document.getElementById("textBox");
+
+        /** @type {HTMLDivElement} */
+        const status = document.getElementById("status");
+
+        /** @type {HTMLInputElement} */
+        const extendedChars = document.getElementById("extendedChars");
+
+        /** @type {HTMLInputElement} */
+        const stripEmojis = document.getElementById("stripEmojis");
+
+
+        /* -------------------------------------------------------------------
+         * STATUS DISPLAY HELPER
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Display a short status message below the controls.
+         * @param {string} msg - Message text
+         * @param {string} [color="currentcolor"] - Optional text color
+         */
+        function setStatus(msg, color = "currentcolor") {
+          status.textContent = msg;
+          status.style.color = color;
+        }
+
+
+        /* -------------------------------------------------------------------
+         * CLEANING LOGIC
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Perform text cleanup and normalization.
+         *
+         * Steps:
+         *  1. Normalize newlines (CRLF to LF)
+         *  2. Remove invisible characters (zero-width, BOM)
+         *  3. Replace non-breaking, narrow, and figure spaces with regular spaces
+         *  4. Standardize quotes/dashes
+         *  5. Trim lines and overall text
+         *  6. Conditionally remove emojis
+         *  7. Optionally restrict to printable ASCII characters
+         *  8. Normalize composition (NFC)
+         *
+         * @param {string} input Raw text content
+         * @param {object} [options] Cleaning options
+         * @param {boolean} [options.keepExtended=true] Preserve Unicode accents/symbols
+         * @param {boolean} [options.removeEmoji=true] Remove emoji and pictographic symbols
+         * @returns {string} Cleaned, normalized string
+         */
+        function cleanText(input, { keepExtended = true, removeEmoji = true } = {}) {
+          let output = input
+            .replace(/\r\n?/g, "\n")                // Normalize newlines (CRLF - LF)
+            .replace(/[\u200B-\u200D\uFEFF]/g, "") // Remove zero-width + BOM completely
+            .replace(/[\u202F\u2007]/g, " ")       // Replace narrow/figure spaces with normal space
+            .replace(/\u00A0/g, " ")               // Replace non-breaking space
+            .replace(/[\u201C\u201D]/g, '"')       // Curly to straight quotes ("")
+            .replace(/[\u2018\u2019]/g, "'")       // Curly to straight apostrophes ('')
+            .replace(/[\u2011\u2012\u2013\u2014\u2212\u2192]/g, "-") // Normalize all dash/arrow variants to ASCII hyphen
+            .replace(/[ \t]+$/gm, "")              // Strip trailing spaces
+            .trim();
+
+          // --- Emoji removal using Unicode properties ---
+          try {
+            if (removeEmoji) {
+              output = output.replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, "");
+            }
+          } catch {
+            // Fallback on older JS engines lacking property escapes
+            output = output.replace(/[\u{1F000}-\u{1FAFF}\u{2700}-\u{27BF}\u{1F300}-\u{1F9FF}]/gu, "");
+          }
+
+          // --- Restrict to ASCII if extended chars are disabled ---
+          if (!keepExtended) {
+            const asciiRange = removeEmoji
+              ? /[^\x09\x0A\x0D\x20-\x7E]/g
+              : /[^\x09\x0A\x0D\x20-\x7E\u{1F000}-\u{1FAFF}\u{2700}-\u{27BF}\u{1F300}-\u{1F9FF}]/gu;
+            output = output.replace(asciiRange, "");
+          }
+
+          // Unicode Normalization Form C (compose diacritics)
+          return output.normalize("NFC");
+        }
+
+
+        /* -------------------------------------------------------------------
+         * CLIPBOARD OPERATIONS: READ
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Paste text from clipboard and clean it.
+         * Handles permission logic and both modern and legacy APIs.
+         *
+         * @param {boolean} [auto=false] - Indicates trigger by settings change.
+         * @returns {Promise<void>}
+         */
+        async function pasteFromClipboard(auto = false) {
+          try {
+            // --- Permissions API guard (not universal) ---
+            const perm = await navigator.permissions?.query?.({ name: "clipboard-read" });
+            if (perm && perm.state !== "granted" && perm.state !== "prompt") {
+              setStatus("Clipboard permission denied by browser.", "orange");
+              return;
+            }
+
+            // --- Modern API path: navigator.clipboard.read() ---
+            if (navigator.clipboard.read) {
+              const items = await navigator.clipboard.read();
+              let textItem = null;
+
+              for (const item of items) {
+                if (item.types.includes("text/plain")) {
+                  textItem = await item.getType("text/plain");
+                  break;
+                }
+              }
+
+              if (!textItem) {
+                setStatus("Clipboard does not contain text.", "orange");
+                textBox.value = "";
+                return;
+              }
+
+              const text = await textItem.text();
+              if (!text.trim()) {
+                setStatus("Clipboard text is empty.", "orange");
+                textBox.value = "";
+                return;
+              }
+
+              textBox.value = cleanText(text, {
+                keepExtended: extendedChars.checked,
+                removeEmoji: stripEmojis.checked
+              });
+
+              setStatus("Re-cleaned with updated settings.", "green");
+
+            } else {
+              // --- Legacy fallback: readText() ---
+              const text = await navigator.clipboard.readText();
+
+              if (!text.trim()) {
+                setStatus("Clipboard is empty or not text.", "orange");
+                return;
+              }
+
+              textBox.value = cleanText(text, {
+                keepExtended: extendedChars.checked,
+                removeEmoji: stripEmojis.checked
+              });
+
+              setStatus("Re-cleaned with updated settings." , "green");
+            }
+
+          } catch (err) {
+            setStatus(`Clipboard read failed: ${err.message}`, "red");
+          }
+        }
+
+
+        /* -------------------------------------------------------------------
+         * CLIPBOARD OPERATIONS: WRITE
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Copy the cleaned text back to clipboard.
+         * Provides visual feedback with a temporary animation.
+         * @returns {Promise<void>}
+         */
+        async function copyToClipboard() {
+          try {
+            await navigator.clipboard.writeText(textBox.value);
+            setStatus("Copied cleaned text to clipboard.", "green");
+
+            // --- Quick UI feedback via button color flash ---
+            copyBtn.animate(
+              [
+                { backgroundColor: "#28a745", offset: 0 },
+                { backgroundColor: "#b52b27", offset: 1 }
+              ],
+              { duration: 400, easing: "ease-in-out" }
+            );
+
+          } catch (err) {
+            setStatus(`Copy failed: ${err.message}`, "red");
+          }
+        }
+
+
+        /* -------------------------------------------------------------------
+         * MANUAL PASTE EVENT HANDLER
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Intercept the default paste event to intercept text early,
+         * sanitize it, and replace the field's contents with cleaned output.
+         */
+        textBox.addEventListener("paste", (e) => {
+          const pasted = (e.clipboardData || window.clipboardData).getData("text");
+          if (!pasted.trim()) {
+            e.preventDefault();
+            setStatus("Clipboard does not contain text.", "orange");
+            return;
+          }
+
+          e.preventDefault();
+          textBox.value = cleanText(pasted, {
+            keepExtended: extendedChars.checked,
+            removeEmoji: stripEmojis.checked
+          });
+          setStatus("Auto-cleaned on manual paste.", "green");
+        });
+
+
+        /* -------------------------------------------------------------------
+         * SETTING TOGGLE HANDLER
+         * ------------------------------------------------------------------- */
+
+        /**
+         * Handle toggle state changes for cleaning options.
+         * @param {"extendedChars"|"stripEmojis"} type Which setting changed
+         */
+        async function handleSettingChange(type) {
+          if (type === "extendedChars") {
+            setStatus(
+              extendedChars.checked
+                ? "Extended Characters ON (Unicode preserved)."
+                : "Extended Characters OFF (ASCII only).",
+              "#777"
+            );
+          } else if (type === "stripEmojis") {
+            setStatus(
+              stripEmojis.checked
+                ? "Emoji stripping ON (emojis removed)."
+                : "Emoji stripping OFF (emojis kept).",
+              "#777"
+            );
+          }
+
+      // Attempt to auto-re-clean from clipboard if permissions allow
+          try {
+            await pasteFromClipboard(true);
+          } catch {
+            setStatus("Clipboard unavailable - changes applied locally.", "orange");
+          }
+        }
+
+
+        /* -------------------------------------------------------------------
+         * EVENT WIRING
+         * ------------------------------------------------------------------- */
+
+        // Primary button actions
+        pasteBtn.onclick = () => pasteFromClipboard();
+        copyBtn.onclick = () => copyToClipboard();
+
+        // Toggle switches
+        extendedChars.addEventListener("change", () => handleSettingChange("extendedChars"));
+        stripEmojis.addEventListener("change", () => handleSettingChange("stripEmojis"));
+
+        // Auto-focus for user convenience
+        window.addEventListener("DOMContentLoaded", () => {
+          textBox.focus();
+        });
+      })();
+</script>
+</body>
+</html>
